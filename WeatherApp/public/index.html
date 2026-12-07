@@ -28,19 +28,14 @@
 
     <section class="ayah-card" id="ayah-card">
       <div class="ayah-loading" id="ayah-loading">Summoning a thoughtful ayah…</div>
-      <p class="ayah-ar" id="ayah-ar"></p>
+      <p class="ayah-ar" id="ayah-ar" lang="ar" dir="rtl"></p>
       <p class="ayah-en" id="ayah-en"></p>
       <span class="ayah-ref" id="ayah-ref"></span>
-      <div class="ayah-meta" id="ayah-meta">
-        <span class="meta-line" id="ayah-updated"></span>
-        <span class="meta-line" id="ayah-next"></span>
-      </div>
       <div class="audio-controls" id="audio-controls" hidden>
-        <button class="audio-toggle" id="ayah-audio-toggle" type="button" disabled>Play surah recitation</button>
-        <span class="audio-status" id="ayah-audio-status"></span>
+        <button class="audio-toggle" id="ayah-audio-toggle" type="button" data-remote-control disabled>Play surah recitation</button>
+        <span class="audio-status" id="ayah-audio-status" role="status"></span>
         <audio id="ayah-audio" preload="none" loop></audio>
       </div>
-      <button class="refresh-ayah" id="refresh-ayah" type="button">Check for an update</button>
     </section>
 
     <section class="weather-panel">
@@ -70,8 +65,8 @@
       <form class="location-form" id="location-form">
         <label for="location-input">Change location</label>
         <div class="input-group">
-          <input id="location-input" placeholder="Try Alexandria, VA or a ZIP code" autocomplete="off" maxlength="80" />
-          <button type="submit">Update</button>
+          <input id="location-input" placeholder="Try Alexandria, VA or a ZIP code" autocomplete="off" maxlength="80" data-remote-control />
+          <button type="submit" data-remote-control>Update</button>
         </div>
       </form>
     </section>

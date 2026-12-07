@@ -26,6 +26,8 @@ test('validates provider output, coalesces requests, and bounds provider traffic
   const create = t.mock.method(OpenAI.Responses.prototype, 'create', async (options) => {
     assert.equal(options.store, false);
     if (!options.instructions) {
+      assert.match(options.input, /steadfast in their deen and remember Allah/);
+      assert.match(options.input, /complete, exact Arabic/);
       return { output_text: JSON.stringify({ arabic: 'مثال', english: 'Example', reference: 'Surah 2:255' }) };
     }
 
@@ -83,7 +85,9 @@ test('validates provider output, coalesces requests, and bounds provider traffic
 
   const ayah = await fetch(`${baseUrl}/api/ayah`, { headers: { 'X-Forwarded-For': '192.0.2.2' } });
   assert.equal(ayah.status, 200);
-  assert.equal((await ayah.json()).recitationUrl, 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/2.mp3');
+  const snapshot = await ayah.json();
+  assert.equal(snapshot.recitationUrl, 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/2.mp3');
+  assert.equal(snapshot.nextUpdate - snapshot.updatedAt, 24 * 60 * 60 * 1000);
 
   for (let n = 0; n < 8; n += 1) {
     const response = await requestWeather(`New city ${n}`, 6);

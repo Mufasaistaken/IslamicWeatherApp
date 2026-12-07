@@ -24,7 +24,8 @@ npm run dev
 ## Notes on Weather & Ayahs
 
 - Weather insights are produced by OpenAI and cached per location for an hour; the server refreshes Arlington automatically.
-- Ayahs refresh every two hours and include a recitation URL (Al-Afasy) that loops in the UI. Audio autoplay may require a manual tap on some browsers.
+- The ayah is selected to encourage steadfastness in deen and remembrance of Allah. It refreshes automatically every 24 hours and includes a looping Al-Afasy recitation.
+- The landscape layout places the ayah and weather side by side. In a TV browser, use the remote arrows to move the focus outline and OK or Enter to activate a button. On remotes with a pointer, point and click. Recitation starts only when you select Play.
 - Weather values are estimates without a live weather feed. Check ayah text and translations against a verified Quran edition.
 
 ## Deployment Tips

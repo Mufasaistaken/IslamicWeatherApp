@@ -10,22 +10,22 @@ const ayahAr = document.getElementById('ayah-ar');
 const ayahEn = document.getElementById('ayah-en');
 const ayahRef = document.getElementById('ayah-ref');
 const ayahLoading = document.getElementById('ayah-loading');
-const ayahUpdated = document.getElementById('ayah-updated');
-const ayahNext = document.getElementById('ayah-next');
 const audioControls = document.getElementById('audio-controls');
 const audioToggle = document.getElementById('ayah-audio-toggle');
 const audioStatus = document.getElementById('ayah-audio-status');
 const audioElement = document.getElementById('ayah-audio');
-const refreshAyah = document.getElementById('refresh-ayah');
 const locationForm = document.getElementById('location-form');
 const locationInput = document.getElementById('location-input');
 
 let weatherTimer;
 let ayahTimer;
+let recitationUrl;
+let hasAyah = false;
 let currentLocation = '';
 let weatherRequest;
 
 const MS_IN_MIN = 60 * 1000;
+const MINUTES_IN_DAY = 24 * 60;
 
 const titleCase = (text) => text.replace(/\b\w/g, (match) => match.toUpperCase());
 
@@ -64,8 +64,9 @@ const scheduleRefresh = (timerRef, callback, timestamp, fallbackMinutes) => {
 };
 
 async function fetchWeather(query) {
-  weatherRequest?.abort();
-  const request = new AbortController();
+  if (weatherRequest && weatherRequest.controller) weatherRequest.controller.abort();
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const request = { controller };
   weatherRequest = request;
   clearTimeout(weatherTimer);
   if ((query || '') !== currentLocation) {
@@ -81,15 +82,15 @@ async function fetchWeather(query) {
   currentLocation = query || '';
   try {
     const params = query ? `?q=${encodeURIComponent(query)}` : '';
-    const response = await fetch(`/api/weather${params}`, { signal: request.signal });
+    const response = await fetch(`/api/weather${params}`, controller ? { signal: controller.signal } : undefined);
 
     if (!response.ok) {
       throw new Error('Weather fetch failed');
     }
 
     const data = await response.json();
-    if (request.signal.aborted) return;
-    weatherLocation.textContent = data.location ?? 'Unknown location';
+    if (weatherRequest !== request) return;
+    weatherLocation.textContent = data.location || 'Unknown location';
     tempValue.textContent = Number.isFinite(data.temperature) ? data.temperature : '--';
     feelsLike.textContent = Number.isFinite(data.feelsLike)
       ? `Feels like ${data.feelsLike}°F`
@@ -110,56 +111,22 @@ async function fetchWeather(query) {
       65
     );
   } catch (error) {
-    if (request.signal.aborted) return;
+    if (weatherRequest !== request) return;
     console.error(error);
     condition.textContent = 'Weather took a rain check. Try again soon!';
     weatherTimer = scheduleRefresh(weatherTimer, () => fetchWeather(currentLocation || undefined), null, 2);
   }
 }
 
-function resetAyahFields() {
-  ayahAr.textContent = '';
-  ayahEn.textContent = '';
-  ayahRef.textContent = '';
-  ayahUpdated.textContent = '';
-  ayahNext.textContent = '';
-}
-
-function updateAudioControls(url, reference) {
-  if (!url) {
-    audioControls.hidden = true;
-    audioToggle.disabled = true;
-    audioElement.pause();
-    audioElement.removeAttribute('src');
-    audioElement.load();
-    audioStatus.textContent = '';
-    return;
-  }
-
-  audioControls.hidden = false;
-  audioToggle.disabled = false;
-  if (audioElement.getAttribute('src') === url) return;
-
-  audioToggle.textContent = 'Play surah recitation';
-  audioElement.loop = true;
-  audioElement.src = url;
-  audioElement.load();
-
-  const label = reference ? `Reciting ${reference}` : 'Reciting selected surah';
-  audioStatus.textContent = `Ready: ${label}`;
-
-  audioElement.play().then(() => {
-    audioToggle.textContent = 'Pause recitation';
-    audioStatus.textContent = `${label} — playing on loop`;
-  }).catch(() => {
-    audioStatus.textContent = `${label}. Tap play to start.`;
-  });
+function syncAudioControls() {
+  const playing = !audioElement.paused;
+  audioControls.hidden = !recitationUrl && !playing;
+  audioToggle.disabled = audioControls.hidden;
+  audioToggle.textContent = playing ? 'Pause recitation' : 'Play surah recitation';
 }
 
 async function fetchAyah() {
-  if (refreshAyah.disabled) return;
-  refreshAyah.disabled = true;
-  ayahLoading.hidden = false;
+  if (!hasAyah) ayahLoading.hidden = false;
 
   try {
     const response = await fetch('/api/ayah');
@@ -175,24 +142,20 @@ async function fetchAyah() {
     ayahAr.textContent = data.arabic;
     ayahEn.textContent = data.english;
     ayahRef.textContent = data.reference;
-    ayahUpdated.textContent = data.updatedAt
-      ? `Updated: ${formatTimestamp(data.updatedAt)}`
-      : '';
-    ayahNext.textContent = describeDuration(data.nextUpdate);
+    hasAyah = true;
+    recitationUrl = data.recitationUrl;
+    if (audioElement.paused) audioStatus.textContent = '';
+    syncAudioControls();
 
-    updateAudioControls(data.recitationUrl, data.reference);
-
-    ayahTimer = scheduleRefresh(ayahTimer, fetchAyah, data.nextUpdate, 130);
+    ayahTimer = scheduleRefresh(ayahTimer, fetchAyah, data.nextUpdate, MINUTES_IN_DAY);
   } catch (error) {
     console.error(error);
-    resetAyahFields();
-    updateAudioControls();
-    ayahAr.textContent = '⚠️';
-    ayahEn.textContent = 'The ayah generator is feeling a little shy right now. Give it another try in a moment.';
+    if (!hasAyah) {
+      ayahEn.textContent = 'Today’s ayah is temporarily unavailable. The dashboard will retry automatically.';
+    }
     ayahTimer = scheduleRefresh(ayahTimer, fetchAyah, null, 2);
   } finally {
     ayahLoading.hidden = true;
-    refreshAyah.disabled = false;
   }
 }
 
@@ -215,42 +178,59 @@ locationForm.addEventListener('submit', (event) => {
 });
 
 locationInput.addEventListener('input', () => locationInput.setCustomValidity(''));
-refreshAyah.addEventListener('click', fetchAyah);
 
-audioToggle.addEventListener('click', () => {
-  if (!audioElement.src) {
+const arrowDirections = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+const remoteArrowCodes = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
+
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+  const key = arrowDirections[event.key] ? event.key : remoteArrowCodes[event.keyCode];
+  const direction = arrowDirections[key];
+  if (!direction) return;
+
+  const active = document.activeElement;
+  if (active === locationInput && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+    const caret = key === 'ArrowLeft' ? 0 : locationInput.value.length;
+    if (locationInput.selectionStart !== caret || locationInput.selectionEnd !== caret) return;
+  }
+
+  const controls = Array.from(document.querySelectorAll('[data-remote-control]'))
+    .filter((control) => !control.disabled && control.getClientRects().length);
+  const index = controls.indexOf(active);
+  const next = index === -1 ? controls[direction === 1 ? 0 : controls.length - 1] : controls[index + direction];
+  if (!next) return;
+
+  event.preventDefault();
+  next.focus();
+});
+
+audioToggle.addEventListener('click', async () => {
+  audioStatus.textContent = '';
+  if (!audioElement.paused) {
+    audioElement.pause();
     return;
   }
 
-  if (audioElement.paused) {
-    audioElement.play().then(() => {
-      audioToggle.textContent = 'Pause recitation';
-      audioStatus.textContent = 'Recitation playing on loop';
-    }).catch(() => {
-      audioStatus.textContent = 'Browser blocked autoplay. Tap play again to start.';
-    });
-  } else {
-    audioElement.pause();
-    audioToggle.textContent = 'Play surah recitation';
-    audioStatus.textContent = 'Recitation paused';
+  if (!recitationUrl) return;
+  if (audioElement.getAttribute('src') !== recitationUrl || audioElement.error) {
+    audioElement.src = recitationUrl;
+  }
+  try {
+    await audioElement.play();
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      audioStatus.textContent = 'Could not play the recitation. Try again.';
+    }
+    syncAudioControls();
   }
 });
 
-audioElement.addEventListener('ended', () => {
-  audioStatus.textContent = 'Recitation looping…';
-});
-
-audioElement.addEventListener('play', () => {
-  audioToggle.textContent = 'Pause recitation';
-  audioStatus.textContent = 'Recitation playing on loop';
-});
-
-audioElement.addEventListener('pause', () => {
-  audioToggle.textContent = 'Play surah recitation';
-  audioStatus.textContent = 'Recitation paused';
-});
-
+audioElement.addEventListener('play', syncAudioControls);
+audioElement.addEventListener('pause', syncAudioControls);
+audioElement.addEventListener('ended', syncAudioControls);
 audioElement.addEventListener('error', () => {
+  syncAudioControls();
   audioStatus.textContent = 'Audio failed to load. Try again later.';
 });
 

@@ -6,7 +6,8 @@ require('dotenv').config();
 const app = express();
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const WEATHER_UPDATE_MS = 60 * 60 * 1000;
-const AYAH_UPDATE_MS = 2 * 60 * 60 * 1000;
+const AYAH_UPDATE_MS = 24 * 60 * 60 * 1000;
+const AYAH_RETRY_MS = 2 * 60 * 1000;
 const MAX_LOCATIONS = 50;
 const MAX_LOCATION_LENGTH = 80;
 const RATE_WINDOW_MS = 60_000;
@@ -277,7 +278,14 @@ async function fetchAyahSnapshot(client) {
     model: OPENAI_MODEL,
     temperature: 0.7,
     max_output_tokens: 250,
-    input: `You are an assistant that shares beautiful verses (ayahs) from the Holy Quran.\nReturn a random ayah in strict JSON with the keys: arabic, english, reference.\n- arabic: short Arabic text without additional commentary.\n- english: a warm and easy-to-read English rendering (1-2 sentences).\n- reference: surah name and verse number (e.g., \\"Surah Al-Baqarah 2:255\\").\nRules: respond with valid JSON only, no markdown, no code fences.`
+    input: [
+      'Choose one motivational ayah from the Quran that encourages Muslims to stay steadfast in their deen and remember Allah.',
+      'Prefer verses about remembrance of Allah, trusting Him, patience, hope in His mercy, gratitude, or perseverance in worship.',
+      'Choose a short or moderate-length ayah whose meaning is clear on its own and whose text and reference you can quote accurately.',
+      'Return only a JSON object with exactly these string keys: arabic, english, reference.',
+      'Use the complete, exact Arabic of the ayah, a faithful and readable English translation, and the surah name and verse number (e.g., Surah Ar-Rad 13:28).',
+      'Do not invent, combine, or paraphrase verses. Do not add commentary, markdown, or code fences.'
+    ].join('\n')
   }, client);
 
   const raw = (response.output_text || '').trim();
@@ -398,15 +406,17 @@ if (openaiClient && require.main === module) {
   }, WEATHER_UPDATE_MS);
   weatherInterval.unref();
 
-  ensureAyah().catch((error) => {
-    logInsightError('Initial ayah fetch failed', error);
-  });
-  const ayahInterval = setInterval(() => {
-    ensureAyah().catch((error) => {
-      logInsightError('Scheduled ayah refresh failed', error);
-    });
-  }, AYAH_UPDATE_MS);
-  ayahInterval.unref();
+  async function refreshAyahOnSchedule(context) {
+    let delay = AYAH_RETRY_MS;
+    try {
+      const snapshot = await ensureAyah();
+      delay = Math.max(1000, snapshot.nextUpdate - Date.now());
+    } catch (error) {
+      logInsightError(context, error);
+    }
+    setTimeout(() => refreshAyahOnSchedule('Scheduled ayah refresh failed'), delay).unref();
+  }
+  refreshAyahOnSchedule('Initial ayah fetch failed');
 }
 
 if (require.main === module) {
