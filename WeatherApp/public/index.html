@@ -70,7 +70,7 @@
       <form class="location-form" id="location-form">
         <label for="location-input">Change location</label>
         <div class="input-group">
-          <input id="location-input" name="location" placeholder="Try Alexandria,VA or ZIP code" autocomplete="off" />
+          <input id="location-input" name="location" placeholder="Try Alexandria,VA or ZIP code" autocomplete="off" maxlength="80" pattern="[A-Za-z0-9\u00C0-\u024F\s,.\-'()]+" />
           <button type="submit">Update</button>
         </div>
       </form>

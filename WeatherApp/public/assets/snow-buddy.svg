@@ -1,0 +1,26 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="frost" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#9dd2ff" />
+    </radialGradient>
+  </defs>
+  <circle cx="80" cy="80" r="60" fill="url(#frost)" />
+  <g stroke="#7fafff" stroke-width="6" stroke-linecap="round">
+    <line x1="80" y1="8" x2="80" y2="32" />
+    <line x1="80" y1="152" x2="80" y2="128" />
+    <line x1="18" y1="80" x2="42" y2="80" />
+    <line x1="142" y1="80" x2="118" y2="80" />
+    <line x1="36" y1="36" x2="52" y2="52" />
+    <line x1="124" y1="36" x2="108" y2="52" />
+    <line x1="36" y1="124" x2="52" y2="108" />
+    <line x1="124" y1="124" x2="108" y2="108" />
+  </g>
+  <g transform="translate(0,10)">
+    <circle cx="60" cy="70" r="5" fill="#1f2033" />
+    <circle cx="100" cy="70" r="5" fill="#1f2033" />
+    <path d="M58 98c12 8 32 8 44 0" fill="none" stroke="#1f2033" stroke-width="4" stroke-linecap="round" />
+    <path d="M64 108c8 4 24 4 32 0" fill="none" stroke="#1f2033" stroke-width="3" stroke-linecap="round" />
+  </g>
+  <path d="M70 120c0 6 20 6 20 0" fill="#fff" stroke="#7fafff" stroke-width="3" stroke-linecap="round" />
+</svg>

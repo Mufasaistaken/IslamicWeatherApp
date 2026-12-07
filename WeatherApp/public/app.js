@@ -176,7 +176,18 @@ async function fetchAyah(forceRefresh = false) {
 
 locationForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const value = locationInput.value.trim();
+  const value = locationInput.value.normalize('NFKC').trim();
+  if (value.length > 80) {
+    locationInput.setCustomValidity('Location must be 80 characters or fewer.');
+    locationInput.reportValidity();
+    return;
+  }
+  if (/[^A-Za-z0-9\u00C0-\u024F\s,.\-'()]/u.test(value)) {
+    locationInput.setCustomValidity('Use only letters, numbers, spaces, commas, periods, apostrophes, hyphens, and parentheses.');
+    locationInput.reportValidity();
+    return;
+  }
+  locationInput.setCustomValidity('');
   fetchWeather(value || undefined);
 });
 
