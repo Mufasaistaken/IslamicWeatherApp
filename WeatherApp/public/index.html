@@ -22,7 +22,7 @@
       </div>
       <div class="greeting">
         <h1>Peaceful vibes, Arlington!</h1>
-        <p>Here is your live weather paired with a soothing Quranic reminder.</p>
+        <p>AI-estimated weather and a Quranic reminder.</p>
       </div>
     </header>
 
@@ -40,7 +40,7 @@
         <span class="audio-status" id="ayah-audio-status"></span>
         <audio id="ayah-audio" preload="none" loop></audio>
       </div>
-      <button class="refresh-ayah" id="refresh-ayah" type="button">Show me another</button>
+      <button class="refresh-ayah" id="refresh-ayah" type="button">Check for an update</button>
     </section>
 
     <section class="weather-panel">
@@ -70,14 +70,14 @@
       <form class="location-form" id="location-form">
         <label for="location-input">Change location</label>
         <div class="input-group">
-          <input id="location-input" name="location" placeholder="Try Alexandria,VA or ZIP code" autocomplete="off" maxlength="80" pattern="[A-Za-z0-9\u00C0-\u024F\s,.\-'()]+" />
+          <input id="location-input" placeholder="Try Alexandria, VA or a ZIP code" autocomplete="off" maxlength="80" />
           <button type="submit">Update</button>
         </div>
       </form>
     </section>
 
     <footer class="footer-note">
-      <p>Powered by your OpenAI APIs. Keep smiling, even the sun buddy looks up to you.</p>
+      <p>Ayah text and translations are AI-generated. Check them against a verified Quran edition.</p>
     </footer>
   </main>
   <script src="app.js" defer></script>

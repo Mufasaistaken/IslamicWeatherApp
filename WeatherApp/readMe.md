@@ -25,13 +25,15 @@ npm run dev
 
 - Weather insights are produced by OpenAI and cached per location for an hour; the server refreshes Arlington automatically.
 - Ayahs refresh every two hours and include a recitation URL (Al-Afasy) that loops in the UI. Audio autoplay may require a manual tap on some browsers.
-- Treat both outputs as AI-assisted estimates/reminders. Adjust prompts in `src/server.js` if you need stricter formatting.
+- Weather values are estimates without a live weather feed. Check ayah text and translations against a verified Quran edition.
 
 ## Deployment Tips
 
 - The server exposes `/api/weather` and `/api/ayah`, serving the React-free frontend from `public/`.
 - Keep your `.env` secret and load it via systemd/PM2 for production.
-- If Apache is handling TLS, proxy to `http://127.0.0.1:3000/` and keep Node on port 3000.
+- If Apache is handling TLS, proxy to `http://127.0.0.1:3000/` and set `NODE_ENV=production`. Leave forwarded IP headers untrusted unless the local proxy overwrites `X-Forwarded-For` with the actual client address. For that setup, set `TRUST_PROXY=loopback`.
+- The endpoints are public. Each process limits requests to 60 per client per minute. It allows up to eight new OpenAI calls per client per minute, 20 overall per minute, and four concurrently. Apply shared rate limits at the proxy if running multiple processes. For a private dashboard, require authentication at the proxy.
+- Run `npm test`, `npm run check`, and `npm audit` before deployment.
 
 ## Customization Ideas
 

@@ -23,6 +23,7 @@ const locationInput = document.getElementById('location-input');
 let weatherTimer;
 let ayahTimer;
 let currentLocation = '';
+let weatherRequest;
 
 const MS_IN_MIN = 60 * 1000;
 
@@ -63,16 +64,31 @@ const scheduleRefresh = (timerRef, callback, timestamp, fallbackMinutes) => {
 };
 
 async function fetchWeather(query) {
+  weatherRequest?.abort();
+  const request = new AbortController();
+  weatherRequest = request;
+  clearTimeout(weatherTimer);
+  if ((query || '') !== currentLocation) {
+    weatherLocation.textContent = query || '—';
+    tempValue.textContent = '--';
+    feelsLike.textContent = 'Feels like --°F';
+    condition.textContent = 'Loading conditions…';
+    humidity.textContent = '--%';
+    wind.textContent = '-- mph';
+    weatherUpdated.textContent = '';
+    weatherNext.textContent = '';
+  }
+  currentLocation = query || '';
   try {
     const params = query ? `?q=${encodeURIComponent(query)}` : '';
-    const response = await fetch(`/api/weather${params}`);
+    const response = await fetch(`/api/weather${params}`, { signal: request.signal });
 
     if (!response.ok) {
       throw new Error('Weather fetch failed');
     }
 
     const data = await response.json();
-    currentLocation = query || '';
+    if (request.signal.aborted) return;
     weatherLocation.textContent = data.location ?? 'Unknown location';
     tempValue.textContent = Number.isFinite(data.temperature) ? data.temperature : '--';
     feelsLike.textContent = Number.isFinite(data.feelsLike)
@@ -94,8 +110,10 @@ async function fetchWeather(query) {
       65
     );
   } catch (error) {
+    if (request.signal.aborted) return;
     console.error(error);
     condition.textContent = 'Weather took a rain check. Try again soon!';
+    weatherTimer = scheduleRefresh(weatherTimer, () => fetchWeather(currentLocation || undefined), null, 2);
   }
 }
 
@@ -120,6 +138,8 @@ function updateAudioControls(url, reference) {
 
   audioControls.hidden = false;
   audioToggle.disabled = false;
+  if (audioElement.getAttribute('src') === url) return;
+
   audioToggle.textContent = 'Play surah recitation';
   audioElement.loop = true;
   audioElement.src = url;
@@ -136,11 +156,10 @@ function updateAudioControls(url, reference) {
   });
 }
 
-async function fetchAyah(forceRefresh = false) {
-  if (!forceRefresh) {
-    ayahLoading.style.display = 'block';
-  }
-  resetAyahFields();
+async function fetchAyah() {
+  if (refreshAyah.disabled) return;
+  refreshAyah.disabled = true;
+  ayahLoading.hidden = false;
 
   try {
     const response = await fetch('/api/ayah');
@@ -163,26 +182,30 @@ async function fetchAyah(forceRefresh = false) {
 
     updateAudioControls(data.recitationUrl, data.reference);
 
-    ayahTimer = scheduleRefresh(ayahTimer, () => fetchAyah(true), data.nextUpdate, 130);
+    ayahTimer = scheduleRefresh(ayahTimer, fetchAyah, data.nextUpdate, 130);
   } catch (error) {
     console.error(error);
+    resetAyahFields();
+    updateAudioControls();
     ayahAr.textContent = '⚠️';
     ayahEn.textContent = 'The ayah generator is feeling a little shy right now. Give it another try in a moment.';
-    audioControls.hidden = true;
+    ayahTimer = scheduleRefresh(ayahTimer, fetchAyah, null, 2);
   } finally {
-    ayahLoading.style.display = 'none';
+    ayahLoading.hidden = true;
+    refreshAyah.disabled = false;
   }
 }
 
 locationForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const value = locationInput.value.normalize('NFKC').trim();
+  const rawValue = locationInput.value;
+  const value = rawValue.normalize('NFKC').trim().replace(/\s+/g, ' ');
   if (value.length > 80) {
     locationInput.setCustomValidity('Location must be 80 characters or fewer.');
     locationInput.reportValidity();
     return;
   }
-  if (/[^A-Za-z0-9\u00C0-\u024F\s,.\-'()]/u.test(value)) {
+  if (/[\u0000-\u001F\u007F]/.test(rawValue) || /[^\p{L}\p{N}\s,.\-'()]/u.test(value)) {
     locationInput.setCustomValidity('Use only letters, numbers, spaces, commas, periods, apostrophes, hyphens, and parentheses.');
     locationInput.reportValidity();
     return;
@@ -191,10 +214,8 @@ locationForm.addEventListener('submit', (event) => {
   fetchWeather(value || undefined);
 });
 
-refreshAyah.addEventListener('click', () => {
-  ayahLoading.style.display = 'block';
-  fetchAyah(true);
-});
+locationInput.addEventListener('input', () => locationInput.setCustomValidity(''));
+refreshAyah.addEventListener('click', fetchAyah);
 
 audioToggle.addEventListener('click', () => {
   if (!audioElement.src) {

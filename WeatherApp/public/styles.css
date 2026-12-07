@@ -158,6 +158,10 @@ body {
   padding: 14px 16px;
 }
 
+.audio-controls[hidden] {
+  display: none;
+}
+
 .audio-toggle {
   padding: 10px 18px;
   background: linear-gradient(135deg, var(--accent), var(--accent-cool));
