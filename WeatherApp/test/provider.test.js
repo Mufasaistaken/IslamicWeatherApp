@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { once } = require('node:events');
 const { OpenAI } = require('openai');
 
@@ -98,4 +99,44 @@ test('validates provider output, coalesces requests, and bounds provider traffic
   assert.equal(cached.status, 200);
   assert.equal((await cached.json()).location, 'Arlington');
   assert.equal(create.mock.callCount(), 20);
+});
+
+test('reports upstream quota and overload without exposing provider messages', { timeout: 10_000 }, async (t) => {
+  const sensitiveMessage = 'private provider response details';
+  const provider = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const request = JSON.parse(Buffer.concat(chunks));
+    const isWeather = Boolean(request.instructions);
+    const code = isWeather ? 'insufficient_quota' : 'server_is_overloaded';
+    res.writeHead(isWeather ? 429 : 503, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { code, message: sensitiveMessage } }));
+  });
+  provider.listen(0, '127.0.0.1');
+  await once(provider, 'listening');
+  t.after(() => new Promise((resolve) => provider.close(resolve)));
+
+  const baseURL = process.env.OPENAI_BASE_URL;
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${provider.address().port}/v1`;
+  const serverPath = require.resolve('../src/server');
+  delete require.cache[serverPath];
+  const { app: probeApp } = require(serverPath);
+  if (baseURL === undefined) delete process.env.OPENAI_BASE_URL;
+  else process.env.OPENAI_BASE_URL = baseURL;
+
+  const log = t.mock.method(console, 'error', () => {});
+  const server = probeApp.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}`;
+
+  for (const endpoint of ['/api/weather', '/api/ayah']) {
+    const response = await fetch(url + endpoint);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Insight service is busy right now.' });
+  }
+  assert.deepEqual(log.mock.calls.map(({ arguments: [message] }) => message), [
+    'Weather request failed: OpenAI HTTP 429 (insufficient_quota)',
+    'Ayah request failed: OpenAI HTTP 503 (server_is_overloaded)'
+  ]);
 });

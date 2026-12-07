@@ -89,7 +89,9 @@ const publicProviderError = (error) => {
     return { status: 503, message: 'Insight service is busy right now.', retryAfter: error.retryAfter };
   }
   const status = error && error.status;
-  if (status === 429) return { status: 503, message: 'Insight service is busy right now.' };
+  if (status === 429 || status === 503) {
+    return { status: 503, message: 'Insight service is busy right now.' };
+  }
   if (status === 408 || status === 504 || error instanceof OpenAI.APIConnectionTimeoutError) {
     return { status: 504, message: 'Insight service timed out.' };
   }
@@ -100,6 +102,27 @@ class ProviderBusyError extends Error {
   constructor(retryAfter) {
     super('Insight service is busy');
     this.retryAfter = retryAfter;
+  }
+}
+
+const loggedProviderCodes = new Set([
+  'api_key_spend_limit_exceeded', 'credit_balance_exhausted', 'insufficient_quota',
+  'invalid_api_key', 'model_not_found', 'organization_spend_limit_exceeded',
+  'organization_usage_limit_exceeded', 'project_spend_limit_exceeded',
+  'rate_limit_exceeded', 'server_is_overloaded', 'slow_down', 'unsupported_parameter'
+]);
+
+function logInsightError(context, error) {
+  if (error instanceof ProviderBusyError) return;
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599) {
+    const code = loggedProviderCodes.has(error.code) ? ` (${error.code})` : '';
+    console.error(`${context}: OpenAI HTTP ${error.status}${code}`);
+  } else if (error instanceof OpenAI.APIConnectionTimeoutError) {
+    console.error(`${context}: OpenAI request timed out`);
+  } else if (error instanceof OpenAI.APIConnectionError) {
+    console.error(`${context}: could not connect to OpenAI`);
+  } else {
+    console.error(`${context}: could not process the insight`);
   }
 }
 
@@ -133,12 +156,10 @@ async function requestInsight(options, client) {
   }
 }
 
-function sendInsightError(res, error) {
+function sendInsightError(res, error, context) {
   const details = publicProviderError(error);
   if (details.retryAfter) res.setHeader('Retry-After', String(details.retryAfter));
-  if (!(error instanceof ProviderBusyError)) {
-    console.error('Insight request failed with status', details.status);
-  }
+  logInsightError(context, error);
   res.status(details.status).json({ error: details.message });
 }
 
@@ -329,7 +350,7 @@ app.get('/api/weather', async (req, res) => {
     const snapshot = await ensureWeather(location, req.ip);
     res.json(snapshot);
   } catch (error) {
-    sendInsightError(res, error);
+    sendInsightError(res, error, 'Weather request failed');
   }
 });
 
@@ -342,7 +363,7 @@ app.get('/api/ayah', async (req, res) => {
     const snapshot = await ensureAyah(req.ip);
     res.json(snapshot);
   } catch (error) {
-    sendInsightError(res, error);
+    sendInsightError(res, error, 'Ayah request failed');
   }
 });
 
@@ -368,21 +389,21 @@ app.use((error, _req, res, next) => {
 
 if (openaiClient && require.main === module) {
   ensureWeather(DEFAULT_LOCATION).catch((error) => {
-    console.error('Initial weather fetch failed:', error && error.name ? error.name : 'UnknownError');
+    logInsightError('Initial weather fetch failed', error);
   });
   const weatherInterval = setInterval(() => {
     ensureWeather(DEFAULT_LOCATION).catch((error) => {
-      console.error('Scheduled weather refresh failed:', error && error.name ? error.name : 'UnknownError');
+      logInsightError('Scheduled weather refresh failed', error);
     });
   }, WEATHER_UPDATE_MS);
   weatherInterval.unref();
 
   ensureAyah().catch((error) => {
-    console.error('Initial ayah fetch failed:', error && error.name ? error.name : 'UnknownError');
+    logInsightError('Initial ayah fetch failed', error);
   });
   const ayahInterval = setInterval(() => {
     ensureAyah().catch((error) => {
-      console.error('Scheduled ayah refresh failed:', error && error.name ? error.name : 'UnknownError');
+      logInsightError('Scheduled ayah refresh failed', error);
     });
   }, AYAH_UPDATE_MS);
   ayahInterval.unref();
